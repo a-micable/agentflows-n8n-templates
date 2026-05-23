@@ -1,5 +1,5 @@
 AgentFlows — 5 AI Automation Templates
-Production-ready n8n workflows powered by Claude AI.
+Production-ready n8n workflows.
 
 AI Lead Scoring
 Customer Onboarding Email Sequence
