@@ -1,0 +1,323 @@
+{
+  "name": "AI Invoice Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "project-invoice",
+        "options": {}
+      },
+      "id": "cc94bd69-4fc0-47dd-bd13-cc19c37f2e2c",
+      "name": "Receive Project Data",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        352
+      ],
+      "webhookId": "1ac2d0d4-3b02-4ab0-8d75-22a3308a8952"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-client",
+              "name": "clientName",
+              "value": "={{ $json.body?.clientName    ?? $json.clientName    ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-email",
+              "name": "clientEmail",
+              "value": "={{ $json.body?.clientEmail   ?? $json.clientEmail   ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-project",
+              "name": "projectName",
+              "value": "={{ $json.body?.projectName   ?? $json.projectName   ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-hours",
+              "name": "hoursWorked",
+              "value": "={{ $json.body?.hoursWorked   ?? $json.hoursWorked   ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "f-rate",
+              "name": "hourlyRate",
+              "value": "={{ $json.body?.hourlyRate    ?? $json.hourlyRate    ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "f-invnum",
+              "name": "invoiceNumber",
+              "value": "={{ $json.body?.invoiceNumber ?? $json.invoiceNumber ?? \"INV-001\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-due",
+              "name": "dueDate",
+              "value": "={{ $json.body?.dueDate       ?? $json.dueDate       ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-subtotal",
+              "name": "subtotal",
+              "value": "={{ ($json.body?.hoursWorked ?? $json.hoursWorked ?? 0) * ($json.body?.hourlyRate ?? $json.hourlyRate ?? 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "f-tax",
+              "name": "taxAmount",
+              "value": "={{ Math.round(($json.body?.hoursWorked ?? $json.hoursWorked ?? 0) * ($json.body?.hourlyRate ?? $json.hourlyRate ?? 0) * 0.1 * 100) / 100 }}",
+              "type": "number"
+            },
+            {
+              "id": "f-total",
+              "name": "totalAmount",
+              "value": "={{ Math.round(($json.body?.hoursWorked ?? $json.hoursWorked ?? 0) * ($json.body?.hourlyRate ?? $json.hourlyRate ?? 0) * 1.1 * 100) / 100 }}",
+              "type": "number"
+            },
+            {
+              "id": "f-date",
+              "name": "invoiceDate",
+              "value": "={{ $now.toFormat(\"MMMM d, yyyy\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10268615-52bc-475a-86eb-1ff1acd9430b",
+      "name": "Calculate Invoice Totals",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Generate a complete, professional invoice as a single self-contained HTML document.\n\nInvoice details:\n- Invoice Number: {{ $json.invoiceNumber }}\n- Invoice Date: {{ $json.invoiceDate }}\n- Due Date: {{ $json.dueDate }}\n- Client Name: {{ $json.clientName }}\n- Project Name: {{ $json.projectName }}\n- Hours Worked: {{ $json.hoursWorked }}\n- Hourly Rate: ${{ $json.hourlyRate }}\n- Subtotal: ${{ $json.subtotal }}\n- Tax (10%): ${{ $json.taxAmount }}\n- Total Due: ${{ $json.totalAmount }}\n\nRequirements:\n- Return ONLY raw HTML — no markdown, no code fences, no explanation\n- Use inline CSS only (no external stylesheets, no <link> tags)\n- Professional design: clean white background, subtle grid lines, accent color #2563EB\n- Header: \"INVOICE\" title left, invoice number and dates right\n- Bill To section with client name\n- Line items table: Description | Hours | Rate | Amount\n- Totals section: Subtotal, Tax (10%), Total Due (bold)\n- Footer: \"Thank you for your business\" and payment terms\n- Page width 800px, suitable for PDF conversion\n- Start your response with <!DOCTYPE html> and nothing before it",
+        "options": {
+          "systemMessage": "You are an expert HTML/CSS developer specializing in professional business documents. You return only raw HTML with no markdown, no code fences, and no commentary — just the complete HTML document starting with <!DOCTYPE html>."
+        }
+      },
+      "id": "3937545d-5594-46cc-8d8d-66ca6d03e20f",
+      "name": "Generate Invoice HTML",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        768,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-4-6",
+          "cachedResultName": "Claude Sonnet 4.6"
+        },
+        "options": {
+          "maxTokensToSample": 4096,
+          "temperature": 0.2
+        }
+      },
+      "id": "d2cf28ea-9c88-4baf-8150-b2bee36ddfcf",
+      "name": "Claude Sonnet",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        768,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let html = $json.output || \"\";\n// Strip any accidental markdown fences\nhtml = html.replace(/```html\\n?/gi, \"\").replace(/```\\n?/gi, \"\").trim();\nreturn { json: {\n  invoiceHtml: html,\n  clientName: $(\"Calculate Invoice Totals\").item.json.clientName,\n  clientEmail: $(\"Calculate Invoice Totals\").item.json.clientEmail,\n  projectName: $(\"Calculate Invoice Totals\").item.json.projectName,\n  invoiceNumber: $(\"Calculate Invoice Totals\").item.json.invoiceNumber,\n  totalAmount: $(\"Calculate Invoice Totals\").item.json.totalAmount,\n  invoiceDate: $(\"Calculate Invoice Totals\").item.json.invoiceDate,\n  dueDate: $(\"Calculate Invoice Totals\").item.json.dueDate\n} };"
+      },
+      "id": "c00b1bed-2642-43bf-a524-b359e1569f90",
+      "name": "Extract Clean HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.html2pdf.app/v1/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"html\": $json.invoiceHtml, \"apiKey\": \"YOUR_HTML2PDF_API_KEY\", \"format\": \"A4\", \"landscape\": false, \"printBackground\": true } }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "pdfData"
+            }
+          }
+        }
+      },
+      "id": "a7dc8102-aee3-45b8-b870-859bb13d6436",
+      "name": "Convert HTML to PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1280,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Extract Clean HTML').item.json.clientEmail }}",
+        "subject": "={{ 'Invoice ' + $('Extract Clean HTML').item.json.invoiceNumber + ' — ' + $('Extract Clean HTML').item.json.projectName }}",
+        "message": "=<p>Dear {{ $(\"Extract Clean HTML\").item.json.clientName }},</p><p>Please find attached invoice <strong>{{ $(\"Extract Clean HTML\").item.json.invoiceNumber }}</strong> for the <em>{{ $(\"Extract Clean HTML\").item.json.projectName }}</em> project.</p><table style=\"border-collapse:collapse;margin:16px 0;\"><tr><td style=\"padding:4px 16px 4px 0;color:#6b7280;\">Invoice Number</td><td style=\"padding:4px 0;font-weight:600;\">{{ $(\"Extract Clean HTML\").item.json.invoiceNumber }}</td></tr><tr><td style=\"padding:4px 16px 4px 0;color:#6b7280;\">Invoice Date</td><td style=\"padding:4px 0;\">{{ $(\"Extract Clean HTML\").item.json.invoiceDate }}</td></tr><tr><td style=\"padding:4px 16px 4px 0;color:#6b7280;\">Due Date</td><td style=\"padding:4px 0;\">{{ $(\"Extract Clean HTML\").item.json.dueDate }}</td></tr><tr><td style=\"padding:4px 16px 4px 0;color:#6b7280;\">Total Due</td><td style=\"padding:4px 0;font-weight:700;font-size:16px;color:#2563EB;\">${{ $(\"Extract Clean HTML\").item.json.totalAmount }}</td></tr></table><p>Please process payment by the due date shown above. If you have any questions, reply to this email.</p><p>Thank you for your business!</p>",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "pdfData"
+              }
+            ]
+          }
+        }
+      },
+      "id": "63b3a93f-4286-4118-a8ab-336a2524d24e",
+      "name": "Send Invoice Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        352
+      ],
+      "webhookId": "5c7cc194-03b4-4b35-85f8-613519aca871"
+    },
+    {
+      "parameters": {
+        "content": "## 🧾 AI Invoice Generator\n\n**Flow:** Webhook → Calculate totals → Claude generates HTML invoice → Convert to PDF → Email client\n\n**Webhook fields:** `clientName`, `clientEmail`, `projectName`, `hoursWorked`, `hourlyRate`, `invoiceNumber`, `dueDate`\n\n**Before activating:** (1) Add Anthropic credential to Claude Sonnet, (2) Set your html2pdf.app API key in the HTTP node, (3) Connect Gmail credential.",
+        "height": 120,
+        "width": 580,
+        "color": 2
+      },
+      "id": "58d960fb-f39a-4b34-bc37-fc519d9c0944",
+      "name": "Sticky Note 96995878",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        208,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "content": "📄 **HTML → PDF**\nUses html2pdf.app — free tier available at html2pdf.app. Replace `YOUR_HTML2PDF_API_KEY` with your key.",
+        "height": 100,
+        "width": 220,
+        "color": 4
+      },
+      "id": "55bc05f3-3817-47cf-9e7c-c9d1a7424b5f",
+      "name": "Sticky Note 3a0e6eda",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        224
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Project Data": {
+      "main": [
+        [
+          {
+            "node": "Calculate Invoice Totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Invoice Totals": {
+      "main": [
+        [
+          {
+            "node": "Generate Invoice HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Invoice HTML": {
+      "main": [
+        [
+          {
+            "node": "Extract Clean HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Sonnet": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Invoice HTML",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Clean HTML": {
+      "main": [
+        [
+          {
+            "node": "Convert HTML to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert HTML to PDF": {
+      "main": [
+        [
+          {
+            "node": "Send Invoice Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "09c8a9c3-83f5-4270-9581-f45a11dca4e9",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "8bbc3f74d8cff0fe818c090f66bfb9f90c9661c5dd005279707b234270a54d1b"
+  },
+  "id": "nhnURTgDh76x6xfJ",
+  "tags": []
+}

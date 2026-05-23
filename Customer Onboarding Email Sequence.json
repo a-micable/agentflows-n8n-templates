@@ -1,0 +1,338 @@
+{
+  "name": "Customer Onboarding Email Sequence",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "customer-signup",
+        "options": {}
+      },
+      "id": "7abbbad0-b3c5-44af-ae6b-83d6b516a898",
+      "name": "New Customer Signup",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        304
+      ],
+      "webhookId": "0a7b129f-a80b-4e71-af02-03f7ae86bb45"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-name",
+              "name": "name",
+              "value": "={{ $json.body?.name    ?? $json.name    ?? \"there\" }}",
+              "type": "string"
+            },
+            {
+              "id": "field-email",
+              "name": "email",
+              "value": "={{ $json.body?.email   ?? $json.email   ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "field-company",
+              "name": "company",
+              "value": "={{ $json.body?.company ?? $json.company ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "field-fname",
+              "name": "firstName",
+              "value": "={{ ($json.body?.name ?? $json.name ?? \"there\").split(\" \")[0] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e2b92770-f5aa-4eb4-ab70-a9a28fc44987",
+      "name": "Normalize Signup Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Welcome to the team, {{ $json.firstName }}! 🎉",
+        "message": "=<p>Hi {{ $json.firstName }},</p><p>Welcome aboard! We're thrilled to have you{{ $json.company ? \" and the \" + $json.company + \" team\" : \"\" }} with us.</p><p>Here's what you can do right now to get started:</p><ul><li>✅ Complete your profile setup</li><li>📖 Explore our getting started guide</li><li>💬 Join our community Slack</li></ul><p>If you have any questions, just reply to this email — we're here to help.</p><p>Best,<br>The Team</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "626e0c53-cdf3-415e-9aff-66c8362640ed",
+      "name": "Send Welcome Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        304
+      ],
+      "webhookId": "9eb06f6e-07db-4b04-8f27-a9952c68561c"
+    },
+    {
+      "parameters": {
+        "amount": 3,
+        "unit": "days"
+      },
+      "id": "0e6c639a-34f7-47d9-abc7-b2e879b661fe",
+      "name": "Wait 3 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1024,
+        304
+      ],
+      "webhookId": "2cd8f12a-962b-43aa-a49e-2dc5b23632c9"
+    },
+    {
+      "parameters": {
+        "resource": "thread",
+        "limit": 5,
+        "filters": {
+          "q": "={{ \"thread:\" + $json.threadId + \" in:inbox\" }}",
+          "readStatus": "both"
+        }
+      },
+      "id": "2fe3571c-37c6-4d6e-8f6f-66c464cde9e4",
+      "name": "Check for Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        304
+      ],
+      "webhookId": "a121b303-6f52-4256-b26f-c860e39ea33d"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst threadId = $(\"Send Welcome Email\").item.json.threadId;\nconst hasReply = items.length > 1;\nreturn [{ json: {\n  threadId,\n  messageCount: items.length,\n  hasReply,\n  name: $(\"Normalize Signup Data\").item.json.name,\n  firstName: $(\"Normalize Signup Data\").item.json.firstName,\n  email: $(\"Normalize Signup Data\").item.json.email,\n  company: $(\"Normalize Signup Data\").item.json.company\n} }];"
+      },
+      "id": "73fc2864-f63c-4bf5-90e7-799bb2c118aa",
+      "name": "Count Thread Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasReply }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6c28071d-dab6-4a2c-ad70-e1d4cff6e97f",
+      "name": "Has Customer Replied?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1808,
+        304
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6132f1d9-2e22-488b-93a0-a585d59151db",
+      "name": "Already Replied — Skip",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2064,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ \"Re: Welcome to the team, \" + $json.firstName + \"! 🎉\" }}",
+        "message": "=<p>Hi {{ $json.firstName }},</p><p>I wanted to check in — it's been a few days since you signed up and I want to make sure you're all set.</p><p>A few things that might help:</p><ul><li>📹 <strong>5-minute quick-start video</strong> — covers the basics fast</li><li>📚 <strong>Help center</strong> — answers to the most common questions</li><li>🗓️ <strong>Book a 15-min onboarding call</strong> — happy to walk you through everything live</li></ul><p>Just reply here and I'll get back to you right away.</p><p>Best,<br>The Team</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8c24ff03-78cf-4697-af0a-1cf8dd68b8cf",
+      "name": "Send Follow-Up Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2064,
+        432
+      ],
+      "webhookId": "88f58841-9dd8-4630-8734-11cd0298c6c1"
+    },
+    {
+      "parameters": {
+        "content": "## 📬 Customer Onboarding Email Sequence\n\n**Flow:** Signup webhook → Welcome email → Wait 3 days → Check for reply → Follow-up if silent\n\n**Before activating:** connect your Gmail credential to all Gmail nodes.",
+        "height": 100,
+        "width": 700,
+        "color": 2
+      },
+      "id": "f046f4c9-9979-4f33-820c-b8b9d2e92a17",
+      "name": "Sticky Note 92345191",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        208,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "⏳ **Execution pauses here for 3 days.** n8n persists the state — no server needed.",
+        "height": 80,
+        "width": 160,
+        "color": 4
+      },
+      "id": "3c8b05ca-4be5-4c56-9497-92879ff265cf",
+      "name": "Sticky Note 18e81ec5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        992,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "🔍 Searches the email thread for any customer reply. If `messageCount > 1`, a reply exists.",
+        "height": 80,
+        "width": 380,
+        "color": 3
+      },
+      "id": "f5488e3e-4145-4290-81c8-7c641a0eab1d",
+      "name": "Sticky Note 608e7e0b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        224
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Customer Signup": {
+      "main": [
+        [
+          {
+            "node": "Normalize Signup Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Signup Data": {
+      "main": [
+        [
+          {
+            "node": "Send Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Wait 3 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 3 Days": {
+      "main": [
+        [
+          {
+            "node": "Check for Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for Reply": {
+      "main": [
+        [
+          {
+            "node": "Count Thread Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Thread Messages": {
+      "main": [
+        [
+          {
+            "node": "Has Customer Replied?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Customer Replied?": {
+      "main": [
+        [
+          {
+            "node": "Already Replied — Skip",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Follow-Up Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "6e49b4df-2523-48d4-811b-ae656d28c432",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "8bbc3f74d8cff0fe818c090f66bfb9f90c9661c5dd005279707b234270a54d1b"
+  },
+  "id": "x9uTuvQYagjTWMqI",
+  "tags": []
+}

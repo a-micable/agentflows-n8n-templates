@@ -1,0 +1,287 @@
+{
+  "name": "Social Content Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "social-content",
+        "options": {}
+      },
+      "id": "a26957b2-ff8f-42a5-926f-00dd0ae94e44",
+      "name": "Receive Blog Topic",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        384
+      ],
+      "webhookId": "d01aead6-88aa-4343-8346-68a4e16d2827"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-topic",
+              "name": "topic",
+              "value": "={{ $json.body?.topic          ?? $json.topic          ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-audience",
+              "name": "targetAudience",
+              "value": "={{ $json.body?.targetAudience ?? $json.targetAudience ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-url",
+              "name": "blogUrl",
+              "value": "={{ $json.body?.blogUrl        ?? $json.blogUrl        ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-author",
+              "name": "authorName",
+              "value": "={{ $json.body?.authorName     ?? $json.authorName     ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-gendate",
+              "name": "generatedAt",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6f89675c-16ae-4fe1-bc52-ad190bff1e48",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        512,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Generate exactly 15 social media posts to promote a blog post.\n\nBlog topic: {{ $json.topic }}\nTarget audience: {{ $json.targetAudience }}\nBlog URL: {{ $json.blogUrl }}\nAuthor: {{ $json.authorName }}\n\nCreate:\n- 5 LinkedIn posts: professional tone, 150-300 chars each, thought leadership angle, include blog URL in 2 of them\n- 5 Twitter/X posts: punchy & engaging, max 280 chars each, include 2-3 hashtags, vary hooks (question / stat / hot take / tip / story)\n- 5 Instagram captions: conversational, 100-200 chars each, emoji-forward, end with a call to action\n\nFor scheduleDaysFromNow: spread posts over 14 days\n  LinkedIn: days 0, 2, 5, 8, 12\n  Twitter:  days 1, 3, 6, 9, 13\n  Instagram: days 0, 4, 7, 10, 14\n\npostNumber should be 1-5 within each platform.\ncontentType should describe the post angle (e.g. \"Thought Leadership\", \"Quick Tip\", \"Story Hook\", \"Question\", \"CTA\").\nReturn all 15 posts in the posts array.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an expert social media strategist and copywriter. You write platform-native content that drives engagement. Always return the full structured JSON exactly as requested — all 15 posts, no shortcuts."
+        }
+      },
+      "id": "98c16a94-a2c3-4612-b444-04f9824b0cd7",
+      "name": "Generate Social Posts",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        768,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-4-6",
+          "cachedResultName": "Claude Sonnet 4.6"
+        },
+        "options": {
+          "maxTokensToSample": 4096,
+          "temperature": 0.7
+        }
+      },
+      "id": "5908bf50-7f04-4ee0-a397-14dc62343ffd",
+      "name": "Claude Sonnet",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        560,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"posts\":[{\"platform\":\"LinkedIn\",\"postNumber\":1,\"content\":\"Full post text here including hashtags\",\"hashtags\":\"#AI #SmallBusiness #Entrepreneurship\",\"characterCount\":280,\"contentType\":\"Thought Leadership\",\"scheduleDaysFromNow\":0}]}"
+      },
+      "id": "79745ead-3e39-4f01-bcf5-e2c6223bae04",
+      "name": "Social Posts Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        768,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $input.first().json;\nconst posts = src.output?.posts ?? [];\nconst topic = $(\"Normalize Input\").first().json.topic;\nconst audience = $(\"Normalize Input\").first().json.targetAudience;\nconst blogUrl = $(\"Normalize Input\").first().json.blogUrl;\nconst authorName = $(\"Normalize Input\").first().json.authorName;\nconst generatedAt = $(\"Normalize Input\").first().json.generatedAt;\n\nconst now = new Date();\nreturn posts.map(p => {\n  const schedDate = new Date(now);\n  schedDate.setDate(schedDate.getDate() + (p.scheduleDaysFromNow ?? 0));\n  const yyyy = schedDate.getFullYear();\n  const mm = String(schedDate.getMonth()+1).padStart(2,\"0\");\n  const dd = String(schedDate.getDate()).padStart(2,\"0\");\n  return { json: {\n    platform: p.platform,\n    postNumber: p.postNumber,\n    content: p.content,\n    hashtags: p.hashtags ?? \"\",\n    characterCount: p.characterCount ?? p.content?.length ?? 0,\n    contentType: p.contentType ?? \"\",\n    scheduledDate: yyyy+\"-\"+mm+\"-\"+dd,\n    scheduleDaysFromNow: p.scheduleDaysFromNow ?? 0,\n    topic, audience, blogUrl, authorName, generatedAt,\n    status: \"Scheduled\"\n  } };\n});"
+      },
+      "id": "7125581a-d393-45aa-9e49-951ebdf4587a",
+      "name": "Expand Posts with Dates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "56f4cd24-df7a-4d4e-bc6a-85c97f7e0e78",
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1312,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 📱 Social Content Generator\n\n**Generates 15 posts:** 5 LinkedIn · 5 Twitter/X · 5 Instagram\nSpread across a 14-day schedule and written directly to Google Sheets.\n\n**Webhook fields:** `topic`, `targetAudience`, `blogUrl` (optional), `authorName` (optional)\n\n**Sheet columns:** Platform · Post # · Content Type · Content · Hashtags · Characters · Scheduled Date · Status · Topic · Target Audience · Blog URL · Author · Generated At",
+        "height": 140,
+        "width": 560,
+        "color": 2
+      },
+      "id": "b5725dfa-0114-4371-a1e3-9501b4cfc751",
+      "name": "Sticky Note 005d91c9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        208,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "🤖 **Claude Sonnet** generates all 15 posts in one shot.\nStructured Output Parser enforces the JSON schema — no hallucinated formats.",
+        "height": 80,
+        "width": 200,
+        "color": 3
+      },
+      "id": "5a4d643f-d956-43c8-828a-4a5c64fc15af",
+      "name": "Sticky Note 9e5605de",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "📊 **Tip:** In your Google Sheet, add a header row first:\nPlatform | Post # | Content Type | Content | Hashtags | Characters | Scheduled Date | Status | Topic | Target Audience | Blog URL | Author | Generated At",
+        "height": 120,
+        "color": 4
+      },
+      "id": "3533155e-98d0-4552-9aa0-6b4bad096f2c",
+      "name": "Sticky Note 9dd09700",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1264,
+        224
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Blog Topic": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Generate Social Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Social Posts": {
+      "main": [
+        [
+          {
+            "node": "Expand Posts with Dates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Sonnet": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Social Posts",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Social Posts Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate Social Posts",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Posts with Dates": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "690d999e-2fd9-4989-ab41-f07132a90faf",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "8bbc3f74d8cff0fe818c090f66bfb9f90c9661c5dd005279707b234270a54d1b"
+  },
+  "id": "tLyJm6EfIKCVzr24",
+  "tags": []
+}
